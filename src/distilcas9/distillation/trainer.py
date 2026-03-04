@@ -345,6 +345,7 @@ class MultiTaskDistillationTrainer:
         batch_size: int = 4,
         checkpoint_dir: Optional[str | Path] = None,
         log_every: int = 100,
+        data_dir: Optional[str] = None,
     ) -> list[dict]:
         """Run staged distillation training.
 
@@ -355,6 +356,7 @@ class MultiTaskDistillationTrainer:
             batch_size: batch size per step.
             checkpoint_dir: directory for saving checkpoints.
             log_every: logging interval.
+            data_dir: path to CRISPR-Cas Atlas data (uses synthetic if None).
 
         Returns:
             Full training history across all stages.
@@ -362,6 +364,9 @@ class MultiTaskDistillationTrainer:
         ckpt_dir = Path(checkpoint_dir) if checkpoint_dir else None
         if ckpt_dir:
             ckpt_dir.mkdir(parents=True, exist_ok=True)
+
+        # Build data iterators — prefer real Atlas data
+        from distilcas9.cli.distill import _make_data_iterator
 
         self.history = []
 
@@ -394,14 +399,13 @@ class MultiTaskDistillationTrainer:
                 self.history.extend(sid_hist)
 
             elif stage_name == "inverse_folding":
-                def _if_data_gen():
-                    while True:
-                        t = torch.randint(0, 20, (batch_size, seq_len), device=self.device)
-                        c = torch.randn(batch_size, seq_len, 4, 3, device=self.device)
-                        yield (t, c, None)
+                if_data = _make_data_iterator(
+                    data_dir, batch_size, seq_len,
+                    str(self.device), include_coords=True,
+                )
 
                 if_hist = self.if_distiller.distill(
-                    data_iter=_if_data_gen(),
+                    data_iter=if_data,
                     total_steps=steps_per_stage,
                     log_every=log_every,
                 )
@@ -410,13 +414,13 @@ class MultiTaskDistillationTrainer:
                 self.history.extend(if_hist)
 
             elif stage_name == "sequence":
-                def _seq_data_gen():
-                    while True:
-                        t = torch.randint(0, 20, (batch_size, seq_len), device=self.device)
-                        yield (t, None, None)
+                seq_data = _make_data_iterator(
+                    data_dir, batch_size, seq_len,
+                    str(self.device), include_coords=False,
+                )
 
                 seq_hist = self.seq_distiller.distill(
-                    data_iter=_seq_data_gen(),
+                    data_iter=seq_data,
                     total_steps=steps_per_stage,
                     log_every=log_every,
                 )

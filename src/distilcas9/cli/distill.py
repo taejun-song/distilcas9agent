@@ -12,15 +12,17 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Iterator
 
 import torch
 
 from distilcas9.data.formats import write_json
+from distilcas9.data.loaders import CRISPRAtlasDataset
 from distilcas9.distillation.progressive import ProgressiveDistiller
 from distilcas9.distillation.sid import SiDDistiller
 from distilcas9.distillation.logit_kl import SequenceDistiller, InverseFoldingDistiller
 from distilcas9.distillation.trainer import MultiTaskDistillationTrainer
-from distilcas9.models.student_agent import StudentAgent
+from distilcas9.models.student_agent import StudentAgent, AA_VOCAB
 from distilcas9.utils.config import PipelineConfig
 from distilcas9.utils.logging import (
     RunRecord,
@@ -30,6 +32,54 @@ from distilcas9.utils.logging import (
 )
 
 logger = get_logger("cli.distill")
+
+
+def _make_data_iterator(
+    data_dir: str | None,
+    batch_size: int,
+    seq_len: int,
+    device: str,
+    include_coords: bool = False,
+) -> Iterator:
+    """Create a data iterator from CRISPR-Cas Atlas or synthetic fallback.
+
+    If data_dir is provided and contains FASTA files, tokenizes real
+    Cas9 sequences. Otherwise falls back to synthetic random tokens.
+    """
+    records = []
+    if data_dir and Path(data_dir).exists():
+        try:
+            atlas = CRISPRAtlasDataset(data_dir)
+            records = atlas.filter_by_length(min_len=100, max_len=seq_len + 200)
+            logger.info("Using %d Atlas sequences for distillation training", len(records))
+        except Exception as e:
+            logger.warning("Could not load Atlas data from %s: %s", data_dir, e)
+
+    def _tokenize(seq: str, length: int) -> list[int]:
+        tokens = [AA_VOCAB.index(c) if c in AA_VOCAB else 20 for c in seq[:length]]
+        # Pad or truncate
+        if len(tokens) < length:
+            tokens.extend([21] * (length - len(tokens)))  # padding token
+        return tokens[:length]
+
+    dev = torch.device(device)
+    idx = 0
+    while True:
+        if records:
+            batch_tokens = []
+            for _ in range(batch_size):
+                rec = records[idx % len(records)]
+                batch_tokens.append(_tokenize(rec.sequence, seq_len))
+                idx += 1
+            tokens = torch.tensor(batch_tokens, dtype=torch.long, device=dev)
+        else:
+            tokens = torch.randint(0, 20, (batch_size, seq_len), device=dev)
+
+        if include_coords:
+            coords = torch.randn(batch_size, seq_len, 4, 3, device=dev)
+            yield (tokens, coords, None)
+        else:
+            yield (tokens, None, None)
 
 
 def _load_teacher(path: str | None, device: str) -> torch.nn.Module | None:
@@ -68,6 +118,7 @@ def run_distill(
     teacher_seq_path: str | None = None,
     teacher_if_path: str | None = None,
     strategy: str = "joint",
+    data_dir: str | None = None,
 ) -> None:
     """Execute the distillation pipeline.
 
@@ -149,15 +200,16 @@ def run_distill(
             config=cfg.distillation.logit_kl, device=device,
         )
 
-        def _seq_gen():
-            while True:
-                t = torch.randint(
-                    0, 20, (cfg.distillation.batch_size, 128), device=device,
-                )
-                yield (t, None, None)
+        # Use real Atlas data if available
+        atlas_dir = data_dir or str(Path("data") / "crispr_atlas")
+        seq_len = min(256, cfg.generation.target_length)
 
+        seq_data = _make_data_iterator(
+            atlas_dir, cfg.distillation.batch_size, seq_len,
+            device, include_coords=False,
+        )
         seq_hist = seq_d.distill(
-            data_iter=_seq_gen(),
+            data_iter=seq_data,
             total_steps=cfg.distillation.sid.total_training_steps // 2,
         )
         history.extend(seq_hist)
@@ -168,18 +220,12 @@ def run_distill(
             config=cfg.distillation.logit_kl, device=device,
         )
 
-        def _if_gen():
-            while True:
-                t = torch.randint(
-                    0, 20, (cfg.distillation.batch_size, 128), device=device,
-                )
-                c = torch.randn(
-                    cfg.distillation.batch_size, 128, 4, 3, device=device,
-                )
-                yield (t, c, None)
-
+        if_data = _make_data_iterator(
+            atlas_dir, cfg.distillation.batch_size, seq_len,
+            device, include_coords=True,
+        )
         if_hist = if_d.distill(
-            data_iter=_if_gen(),
+            data_iter=if_data,
             total_steps=cfg.distillation.sid.total_training_steps // 2,
         )
         history.extend(if_hist)
@@ -203,6 +249,7 @@ def run_distill(
             seq_len=min(256, cfg.generation.target_length),
             batch_size=cfg.distillation.batch_size,
             checkpoint_dir=ckpt_dir,
+            data_dir=data_dir,
         )
 
         # Benchmark

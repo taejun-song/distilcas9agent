@@ -80,6 +80,12 @@ def run_evaluate(
 
     if "esmfold" in oracle_names:
         esmfold = ESMFoldOracle(device=cfg.oracle.esmfold_device)
+    elif "simplefold" in oracle_names:
+        from distilcas9.oracles.simplefold import SimpleFoldOracle
+        esmfold = SimpleFoldOracle(device=cfg.oracle.esmfold_device)
+    elif "af3" in oracle_names:
+        from distilcas9.oracles.simplefold import AF3Oracle
+        esmfold = AF3Oracle(device=cfg.oracle.esmfold_device)
 
     if "proteinmpnn" in oracle_names:
         proteinmpnn = ProteinMPNNOracle(device=cfg.oracle.proteinmpnn_device)

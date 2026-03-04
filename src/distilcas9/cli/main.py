@@ -141,7 +141,7 @@ def optimize(
 @click.option(
     "--oracles",
     default="esmfold,proteinmpnn,pam_activity",
-    help="Comma-separated oracle list",
+    help="Comma-separated oracle list (esmfold|simplefold|af3,proteinmpnn,pam_activity)",
 )
 @click.option("--reference-db", default=None, help="Reference Cas9 FASTA for novelty")
 @click.pass_context
@@ -166,6 +166,7 @@ def evaluate(
 @click.option("--teacher-struct", default=None, help="RFdiffusion checkpoint path")
 @click.option("--teacher-seq", default=None, help="ProGen2 checkpoint path")
 @click.option("--teacher-if", default=None, help="ESM-IF1 checkpoint path")
+@click.option("--data-dir", default="./data/crispr_atlas", help="CRISPR-Cas Atlas data directory")
 @click.option("--output-dir", default="./models/student_v1", help="Output directory")
 @click.option(
     "--strategy",
@@ -180,6 +181,7 @@ def distill(
     teacher_struct: str | None,
     teacher_seq: str | None,
     teacher_if: str | None,
+    data_dir: str,
     output_dir: str,
     strategy: str,
     steps: int,
@@ -196,6 +198,7 @@ def distill(
         teacher_seq_path=teacher_seq,
         teacher_if_path=teacher_if,
         strategy=strategy,
+        data_dir=data_dir,
     )
 
 
