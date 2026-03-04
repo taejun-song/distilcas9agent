@@ -125,13 +125,13 @@
 
 ### Implementation for User Story 4
 
-- [ ] T040 [P] [US4] Implement progressive distillation for warm-start: halve RFdiffusion steps iteratively (50→25→12→4) with score matching loss in `src/distilcas9/distillation/progressive.py`
-- [ ] T041 [P] [US4] Implement Score Identity Distillation (SiD): fake score network training inner loop, SE(3) translation + rotation score losses (R^3 MSE + SO(3) geodesic MSE), structural regularization in `src/distilcas9/distillation/sid.py`
-- [ ] T042 [P] [US4] Implement KL logit distillation for sequence head: temperature-scaled KL divergence from ProGen2 teacher logits, length normalization in `src/distilcas9/distillation/logit_kl.py`
-- [ ] T043 [P] [US4] Implement KL logit distillation for inverse folding head: structure-conditioned KL from ESM-IF1 teacher logits, GVP geometric feature augmentation in `src/distilcas9/distillation/logit_kl.py` (extend with `distill_inverse_folding()`)
-- [ ] T044 [US4] Implement multi-task distillation trainer: joint training with GradNorm dynamic loss weighting, staged training (structure first → add IF → add sequence → joint), PCGrad for gradient interference mitigation in `src/distilcas9/distillation/trainer.py`
-- [ ] T045 [US4] Implement distillation benchmarking: compare student vs teacher on held-out set (pLDDT, designability, sequence recovery), measure inference speedup, log quality tradeoffs in `src/distilcas9/distillation/trainer.py` (extend with `benchmark()`)
-- [ ] T046 [US4] Implement the `distill` CLI subcommand: accept teacher checkpoint paths, run staged distillation, save student checkpoint, output benchmark report in `src/distilcas9/cli/distill.py`
+- [X] T040 [P] [US4] Implement progressive distillation for warm-start: halve RFdiffusion steps iteratively (50→25→12→4) with score matching loss in `src/distilcas9/distillation/progressive.py`
+- [X] T041 [P] [US4] Implement Score Identity Distillation (SiD): fake score network training inner loop, SE(3) translation + rotation score losses (R^3 MSE + SO(3) geodesic MSE), structural regularization in `src/distilcas9/distillation/sid.py`
+- [X] T042 [P] [US4] Implement KL logit distillation for sequence head: temperature-scaled KL divergence from ProGen2 teacher logits, length normalization in `src/distilcas9/distillation/logit_kl.py`
+- [X] T043 [P] [US4] Implement KL logit distillation for inverse folding head: structure-conditioned KL from ESM-IF1 teacher logits, GVP geometric feature augmentation in `src/distilcas9/distillation/logit_kl.py` (extend with `distill_inverse_folding()`)
+- [X] T044 [US4] Implement multi-task distillation trainer: joint training with GradNorm dynamic loss weighting, staged training (structure first → add IF → add sequence → joint), PCGrad for gradient interference mitigation in `src/distilcas9/distillation/trainer.py`
+- [X] T045 [US4] Implement distillation benchmarking: compare student vs teacher on held-out set (pLDDT, designability, sequence recovery), measure inference speedup, log quality tradeoffs in `src/distilcas9/distillation/trainer.py` (extend with `benchmark()`)
+- [X] T046 [US4] Implement the `distill` CLI subcommand: accept teacher checkpoint paths, run staged distillation, save student checkpoint, output benchmark report in `src/distilcas9/cli/distill.py`
 
 **Checkpoint**: User Story 4 complete. `distilcas9 distill` produces a student model 4x faster than the teacher ensemble.
 
