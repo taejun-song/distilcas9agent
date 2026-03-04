@@ -7,9 +7,9 @@ dist/
 build/
 .venv/
 venv/
-models/
-models_teacher
-output/
+/models/
+/models_teacher
+/output/
 /data
 *.pt
 *.ckpt
