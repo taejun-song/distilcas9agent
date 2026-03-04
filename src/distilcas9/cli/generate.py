@@ -114,27 +114,55 @@ def run_generate(cfg: PipelineConfig, checkpoint_path: str | None = None) -> Non
         reference_db=ref_db,
     )
 
-    # For US1, we generate backbones and validate structurally.
-    # Since we don't yet have sequences (US2), we generate dummy sequences
-    # from backbone coords using inverse folding or just validate structure.
-    # At this stage, run ProteinMPNN designability on raw backbones.
-    logger.info("Scoring %d backbones with ProteinMPNN...", len(backbones))
-    mpnn_results = proteinmpnn.score_batch(
-        [np.array(bb) for bb in backbones]
+    # --- Sequence Design (US2) ---
+    logger.info("Designing sequences via inverse folding...")
+    seq_dir = out_dir / "sequences"
+    seq_dir.mkdir(exist_ok=True)
+
+    backbone_tensor = torch.tensor(
+        np.stack(backbones), dtype=torch.float32, device=cfg.generation.device
+    )
+    sequences = model.generate_sequences(
+        backbone_tensor,
+        temperature=cfg.generation.temperature,
+        method="inverse_folding",
+    )
+
+    # Save FASTA
+    fasta_records = [
+        (f"candidate_{i:04d}", seq) for i, seq in enumerate(sequences)
+    ]
+    write_fasta(fasta_records, seq_dir / "candidates.fasta")
+
+    # --- Full composite scoring ---
+    logger.info("Running composite scoring on %d candidates...", len(sequences))
+    composite_results = scorer.score_batch(
+        sequences,
+        backbone_coords_list=[np.array(bb) for bb in backbones],
     )
 
     # Build score records
     score_records = []
-    for i, (bb, mpnn_r) in enumerate(zip(backbones, mpnn_results)):
+    for i, (seq, cr) in enumerate(zip(sequences, composite_results)):
         score_records.append({
-            "candidate_id": f"bb_{i:04d}",
-            "designability_score": mpnn_r.normalized_score,
-            "designability_raw": mpnn_r.raw_score,
+            "candidate_id": f"candidate_{i:04d}",
+            "composite_score": cr.composite_score,
+            "functional_score": cr.functional_score,
+            "structural_score": cr.structural_score,
+            "novelty_score": cr.novelty_score,
+            "plddt": cr.plddt,
+            "hamming_distance": cr.hamming_distance,
+            "cleavage_activity": cr.cleavage_activity,
+            "pam_compatibility": cr.pam_compatibility,
+            "best_pam": cr.best_pam,
+            "designability": cr.designability,
+            "passes_plddt": cr.passes_plddt,
+            "passes_novelty": cr.passes_novelty,
             "pdb_path": f"backbones/backbone_{i:04d}.pdb",
         })
 
-    # Sort by designability
-    score_records.sort(key=lambda r: r["designability_score"], reverse=True)
+    # Sort by composite score
+    score_records.sort(key=lambda r: r["composite_score"], reverse=True)
 
     # Write outputs
     write_scores_csv(score_records, out_dir / "scores.csv")

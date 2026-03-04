@@ -427,12 +427,46 @@ class StudentAgent(nn.Module):
         backbone_coords: torch.Tensor,  # (B, L, 4, 3)
         temperature: float = 0.8,
         method: str = "inverse_folding",
+        noise_level: float = 0.0,
     ) -> list[str]:
-        """Generate amino acid sequences for given backbones.
+        """Generate amino acid sequences for given backbone structures.
 
-        Implemented in Phase 4 (US2).
+        Args:
+            backbone_coords: (B, L, 4, 3) backbone atom positions.
+            temperature: sampling temperature.
+            method: 'inverse_folding' or 'autoregressive'.
+            noise_level: trunk noise conditioning level.
+
+        Returns:
+            List of amino acid strings (length L each).
         """
-        raise NotImplementedError("Sequence generation implemented in Phase 4 (US2)")
+        self.eval()
+        B, L = backbone_coords.shape[:2]
+        device = backbone_coords.device
+
+        # Dummy tokens + noise for trunk encoding
+        tokens = torch.full((B, L), 20, dtype=torch.long, device=device)  # 'X'
+        noise = torch.full((B, 1), noise_level, device=device)
+        ca_coords = backbone_coords[:, :, 1, :]  # CA atoms
+
+        task_id = 2 if method == "inverse_folding" else 1
+        with torch.no_grad():
+            h, z, frames = self.encode(tokens, noise, ca_coords=ca_coords, task_id=task_id)
+
+        if method == "inverse_folding":
+            token_ids = self.inverse_folding_head.sample(h, backbone_coords, temperature)
+        else:
+            token_ids = self.sequence_head.sample(h, temperature)
+
+        # Decode tokens to amino acid strings
+        sequences = []
+        for i in range(B):
+            seq = "".join(
+                AA_VOCAB[t] if t < len(AA_VOCAB) else "X"
+                for t in token_ids[i].cpu().tolist()
+            )
+            sequences.append(seq)
+        return sequences
 
     def forward(
         self,
