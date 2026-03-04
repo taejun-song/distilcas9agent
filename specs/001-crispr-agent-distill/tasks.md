@@ -60,13 +60,13 @@
 
 ### Implementation for User Story 1
 
-- [ ] T018 [US1] Implement the shared geometric transformer trunk (12 IPA layers, 256 dim, pair representation, frame updates) in `src/distilcas9/models/student_agent.py`
-- [ ] T019 [P] [US1] Implement the structure head: SE(3)-equivariant frame prediction output for backbone generation in `src/distilcas9/models/structure_head.py`
-- [ ] T020 [P] [US1] Implement the fake score network (lightweight 4-layer version of trunk for SiD training) in `src/distilcas9/models/fake_score_net.py`
-- [ ] T021 [US1] Implement backbone generation pipeline: load student model, accept DesignRequest parameters (length, topology, PAM preferences), generate batch of 256 candidate backbones, save as PDB files in `src/distilcas9/models/student_agent.py` (extend with `generate_backbones()` method)
-- [ ] T022 [US1] Implement structural validation pipeline: run ESMFold oracle on generated backbones, filter by pLDDT > 80, compute Hamming distance from reference DB, flag valid/invalid candidates in `src/distilcas9/oracles/composite.py` (extend with `validate_backbones()`)
-- [ ] T023 [US1] Implement the `generate` CLI subcommand: parse design constraints, call generation pipeline, run validation, output PDB files + scores.csv + run_metadata.json in `src/distilcas9/cli/generate.py`
-- [ ] T024 [US1] Wire end-to-end: DesignRequest input → backbone generation → ESMFold validation → novelty check → ranked output with logging in `src/distilcas9/cli/generate.py`
+- [X] T018 [US1] Implement the shared geometric transformer trunk (12 IPA layers, 256 dim, pair representation, frame updates) in `src/distilcas9/models/student_agent.py`
+- [X] T019 [P] [US1] Implement the structure head: SE(3)-equivariant frame prediction output for backbone generation in `src/distilcas9/models/structure_head.py`
+- [X] T020 [P] [US1] Implement the fake score network (lightweight 4-layer version of trunk for SiD training) in `src/distilcas9/models/fake_score_net.py`
+- [X] T021 [US1] Implement backbone generation pipeline: load student model, accept DesignRequest parameters (length, topology, PAM preferences), generate batch of 256 candidate backbones, save as PDB files in `src/distilcas9/models/student_agent.py` (extend with `generate_backbones()` method)
+- [X] T022 [US1] Implement structural validation pipeline: run ESMFold oracle on generated backbones, filter by pLDDT > 80, compute Hamming distance from reference DB, flag valid/invalid candidates in `src/distilcas9/oracles/composite.py` (extend with `validate_backbones()`)
+- [X] T023 [US1] Implement the `generate` CLI subcommand: parse design constraints, call generation pipeline, run validation, output PDB files + scores.csv + run_metadata.json in `src/distilcas9/cli/generate.py`
+- [X] T024 [US1] Wire end-to-end: DesignRequest input → backbone generation → ESMFold validation → novelty check → ranked output with logging in `src/distilcas9/cli/generate.py`
 
 **Checkpoint**: User Story 1 complete. `distilcas9 generate --length 1300 --batch-size 256` produces validated backbone structures.
 
@@ -80,13 +80,13 @@
 
 ### Implementation for User Story 2
 
-- [ ] T025 [P] [US2] Implement the sequence head: causal transformer (2 layers) + linear classifier for autoregressive amino acid generation in `src/distilcas9/models/sequence_head.py`
-- [ ] T026 [P] [US2] Implement the inverse folding head: GVP feature extractor + cross-attention + linear classifier for structure-conditioned sequence design in `src/distilcas9/models/inverse_folding_head.py`
-- [ ] T027 [US2] Integrate sequence and inverse folding heads into the student agent: add `generate_sequences()` method that takes backbone coords and outputs candidate amino acid sequences in `src/distilcas9/models/student_agent.py`
-- [ ] T028 [US2] Implement DPO trainer: preference pair construction from oracle scores (top 10% vs bottom 10%), DPO loss with beta=0.1, length normalization, reference model management, replay buffer in `src/distilcas9/rl/dpo.py`
-- [ ] T029 [US2] Implement DPO alignment pipeline: generate batch → score with composite oracle → construct preference pairs → run DPO gradient steps → iterate in `src/distilcas9/rl/dpo.py` (extend with `align()` method)
-- [ ] T030 [US2] Implement sequence validation: self-consistency check (fold sequence with ESMFold, compute TM-score against input backbone), functional alignment scoring against OpenCRISPR-1 profile in `src/distilcas9/oracles/composite.py` (extend)
-- [ ] T031 [US2] Extend `generate` CLI subcommand: after backbone generation, run sequence design, apply DPO alignment, output FASTA files + extended scores.csv in `src/distilcas9/cli/generate.py`
+- [X] T025 [P] [US2] Implement the sequence head: causal transformer (2 layers) + linear classifier for autoregressive amino acid generation in `src/distilcas9/models/sequence_head.py`
+- [X] T026 [P] [US2] Implement the inverse folding head: GVP feature extractor + cross-attention + linear classifier for structure-conditioned sequence design in `src/distilcas9/models/inverse_folding_head.py`
+- [X] T027 [US2] Integrate sequence and inverse folding heads into the student agent: add `generate_sequences()` method that takes backbone coords and outputs candidate amino acid sequences in `src/distilcas9/models/student_agent.py`
+- [X] T028 [US2] Implement DPO trainer: preference pair construction from oracle scores (top 10% vs bottom 10%), DPO loss with beta=0.1, length normalization, reference model management, replay buffer in `src/distilcas9/rl/dpo.py`
+- [X] T029 [US2] Implement DPO alignment pipeline: generate batch → score with composite oracle → construct preference pairs → run DPO gradient steps → iterate in `src/distilcas9/rl/dpo.py` (extend with `align()` method)
+- [X] T030 [US2] Implement sequence validation: self-consistency check (fold sequence with ESMFold, compute TM-score against input backbone), functional alignment scoring against OpenCRISPR-1 profile in `src/distilcas9/oracles/composite.py` (extend)
+- [X] T031 [US2] Extend `generate` CLI subcommand: after backbone generation, run sequence design, apply DPO alignment, output FASTA files + extended scores.csv in `src/distilcas9/cli/generate.py`
 
 **Checkpoint**: User Story 2 complete. Full backbone→sequence pipeline operational with DPO-aligned sequences.
 
@@ -102,14 +102,14 @@
 
 ### Implementation for User Story 3
 
-- [ ] T032 [P] [US3] Implement GRPO algorithm: within-batch advantage normalization (groups of 8-16), KL penalty against reference policy, gradient clipping, temperature annealing in `src/distilcas9/rl/grpo.py`
-- [ ] T033 [P] [US3] Implement composite reward function: 50% functional + 30% structural + 20% novelty with soft threshold shaping at pLDDT=80 and Hamming=200 boundaries in `src/distilcas9/rl/rewards.py`
-- [ ] T034 [P] [US3] Implement mode collapse detection: pairwise Hamming distance monitoring, single-linkage clustering (>30% in one cluster = trigger), effective sequence count via Shannon entropy in `src/distilcas9/rl/diversity.py`
-- [ ] T035 [P] [US3] Implement diversity recovery mechanisms: temperature increase, nucleus sampling adjustment, diversity bonus reward term, replay buffer injection in `src/distilcas9/rl/diversity.py` (extend)
-- [ ] T036 [US3] Implement agentic self-correction controller: rule-based state machine for failure classification (structural failure, undesignable, no functional candidates, novelty collapse) with prompt modification rules and configurable max retries in `src/distilcas9/rl/agentic_controller.py`
-- [ ] T037 [US3] Implement RL hyperparameter config dataclass: GRPO params, reward weights, curriculum schedule (structural-only first 20-30 iter, then add functional, then novelty), diversity thresholds in `src/distilcas9/rl/config.py`
-- [ ] T038 [US3] Implement the full RL episode loop: generate batch → oracle evaluation → compute rewards → GRPO update → diversity check → agentic correction if needed → log episode → checkpoint saving in `src/distilcas9/rl/grpo.py` (extend with `run_episode()` and `optimize()` methods)
-- [ ] T039 [US3] Implement the `optimize` CLI subcommand: load student checkpoint, run RL loop for N iterations, save per-episode logs + checkpoints + metrics.csv + best_candidates.fasta, support `--resume` in `src/distilcas9/cli/optimize.py`
+- [X] T032 [P] [US3] Implement GRPO algorithm: within-batch advantage normalization (groups of 8-16), KL penalty against reference policy, gradient clipping, temperature annealing in `src/distilcas9/rl/grpo.py`
+- [X] T033 [P] [US3] Implement composite reward function: 50% functional + 30% structural + 20% novelty with soft threshold shaping at pLDDT=80 and Hamming=200 boundaries in `src/distilcas9/rl/rewards.py`
+- [X] T034 [P] [US3] Implement mode collapse detection: pairwise Hamming distance monitoring, single-linkage clustering (>30% in one cluster = trigger), effective sequence count via Shannon entropy in `src/distilcas9/rl/diversity.py`
+- [X] T035 [P] [US3] Implement diversity recovery mechanisms: temperature increase, nucleus sampling adjustment, diversity bonus reward term, replay buffer injection in `src/distilcas9/rl/diversity.py` (extend)
+- [X] T036 [US3] Implement agentic self-correction controller: rule-based state machine for failure classification (structural failure, undesignable, no functional candidates, novelty collapse) with prompt modification rules and configurable max retries in `src/distilcas9/rl/agentic_controller.py`
+- [X] T037 [US3] Implement RL hyperparameter config dataclass: GRPO params, reward weights, curriculum schedule (structural-only first 20-30 iter, then add functional, then novelty), diversity thresholds in `src/distilcas9/rl/config.py`
+- [X] T038 [US3] Implement the full RL episode loop: generate batch → oracle evaluation → compute rewards → GRPO update → diversity check → agentic correction if needed → log episode → checkpoint saving in `src/distilcas9/rl/grpo.py` (extend with `run_episode()` and `optimize()` methods)
+- [X] T039 [US3] Implement the `optimize` CLI subcommand: load student checkpoint, run RL loop for N iterations, save per-episode logs + checkpoints + metrics.csv + best_candidates.fasta, support `--resume` in `src/distilcas9/cli/optimize.py`
 
 **Checkpoint**: User Story 3 complete. `distilcas9 optimize --iterations 100` runs the full agentic RL loop with self-correction.
 
