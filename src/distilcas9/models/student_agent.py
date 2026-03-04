@@ -196,7 +196,10 @@ class GeomTransformerBlock(nn.Module):
         # Frame update: predict delta translation and rotation
         self.frame_update = nn.Linear(dim, 6)  # 3 for translation, 3 for rotation (axis-angle)
 
-    def forward(
+        # Gradient checkpointing flag (set externally to trade speed for memory)
+        self.use_checkpoint = False
+
+    def _forward_impl(
         self,
         h: torch.Tensor,
         z: torch.Tensor,
@@ -215,6 +218,19 @@ class GeomTransformerBlock(nn.Module):
         frames = frames.clone()
         frames[:, :, :3, 3] = frames[:, :, :3, 3] + dt
         return h, z, frames
+
+    def forward(
+        self,
+        h: torch.Tensor,
+        z: torch.Tensor,
+        frames: torch.Tensor,
+        mask: Optional[torch.Tensor] = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        if self.use_checkpoint and self.training:
+            return torch.utils.checkpoint.checkpoint(
+                self._forward_impl, h, z, frames, mask, use_reentrant=False,
+            )
+        return self._forward_impl(h, z, frames, mask)
 
 
 # ---------------------------------------------------------------------------
@@ -319,31 +335,14 @@ class StudentAgent(nn.Module):
         # Task token embeddings (prepended to select head)
         self.task_tokens = nn.Embedding(3, dim)  # 0=structure, 1=sequence, 2=inverse_folding
 
-        # Heads (imported lazily to avoid circular deps at module level)
-        self._structure_head: nn.Module | None = None
-        self._sequence_head: nn.Module | None = None
-        self._inverse_folding_head: nn.Module | None = None
+        # Task heads (registered as submodules so .to() / .state_dict() work)
+        from distilcas9.models.structure_head import StructureHead
+        from distilcas9.models.sequence_head import SequenceHead
+        from distilcas9.models.inverse_folding_head import InverseFoldingHead
 
-    @property
-    def structure_head(self) -> nn.Module:
-        if self._structure_head is None:
-            from distilcas9.models.structure_head import StructureHead
-            self._structure_head = StructureHead(dim=self.dim)
-        return self._structure_head
-
-    @property
-    def sequence_head(self) -> nn.Module:
-        if self._sequence_head is None:
-            from distilcas9.models.sequence_head import SequenceHead
-            self._sequence_head = SequenceHead(dim=self.dim)
-        return self._sequence_head
-
-    @property
-    def inverse_folding_head(self) -> nn.Module:
-        if self._inverse_folding_head is None:
-            from distilcas9.models.inverse_folding_head import InverseFoldingHead
-            self._inverse_folding_head = InverseFoldingHead(dim=self.dim)
-        return self._inverse_folding_head
+        self.structure_head = StructureHead(dim=dim)
+        self.sequence_head = SequenceHead(dim=dim)
+        self.inverse_folding_head = InverseFoldingHead(dim=dim)
 
     def _init_frames(self, batch_size: int, seq_len: int, device: torch.device) -> torch.Tensor:
         """Initialize identity SE(3) frames for each residue."""

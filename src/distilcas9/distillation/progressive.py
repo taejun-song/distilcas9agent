@@ -49,6 +49,14 @@ class ProgressiveDistiller:
         # History for logging
         self.stage_losses: list[dict] = []
 
+    def _clone_to_device(self, model: nn.Module) -> nn.Module:
+        """Create a device-safe copy via state_dict (avoids deepcopy CUDA bugs)."""
+        clone = type(model)()
+        clone.load_state_dict(model.state_dict())
+        clone.to(self.device)
+        clone.eval()
+        return clone
+
     # ------------------------------------------------------------------
     # Noise schedule helpers
     # ------------------------------------------------------------------
@@ -172,8 +180,7 @@ class ProgressiveDistiller:
             len(steps_schedule) - 1,
         )
 
-        teacher = copy.deepcopy(self.student)
-        teacher.to(self.device)
+        teacher = self._clone_to_device(self.student)
         self.stage_losses = []
 
         for i in range(len(steps_schedule) - 1):
@@ -203,9 +210,7 @@ class ProgressiveDistiller:
             logger.info("Stage %d complete: mean_loss=%.6f", i + 1, mean_loss)
 
             # Promote student to teacher for next stage
-            teacher = copy.deepcopy(self.student)
-            teacher.to(self.device)
-            teacher.eval()
+            teacher = self._clone_to_device(self.student)
 
         logger.info(
             "Progressive distillation complete: %d stages, final steps=%d",

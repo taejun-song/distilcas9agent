@@ -1,4 +1,6 @@
 .claude/
+.specify/
+CLAUDE.md
 __pycache__/
 *.pyc
 *.pyo

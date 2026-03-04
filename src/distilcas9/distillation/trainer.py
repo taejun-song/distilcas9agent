@@ -78,10 +78,11 @@ class GradNorm:
         num_tasks: int,
         alpha: float = 1.5,
         lr: float = 0.025,
+        device: str = "cuda:0",
     ) -> None:
         self.num_tasks = num_tasks
         self.alpha = alpha
-        self.weights = nn.Parameter(torch.ones(num_tasks))
+        self.weights = nn.Parameter(torch.ones(num_tasks, device=device))
         self.optimizer = torch.optim.Adam([self.weights], lr=lr)
         self._initial_losses: Optional[torch.Tensor] = None
 
@@ -232,7 +233,7 @@ class MultiTaskDistillationTrainer:
         )
 
         # GradNorm for joint phase (3 tasks)
-        self.grad_norm = GradNorm(num_tasks=3) if self.cfg.grad_norm else None
+        self.grad_norm = GradNorm(num_tasks=3, device=device) if self.cfg.grad_norm else None
 
         # Joint optimizer for final phase
         self.joint_optimizer = torch.optim.AdamW(
@@ -308,14 +309,16 @@ class MultiTaskDistillationTrainer:
             weights = [1.0, 1.0, 1.0]
 
         # Check for gradient conflict and apply PCGrad if needed
+        all_params = list(self.student.parameters())
         if self.cfg.pcgrad_threshold < 0:
             grads_list = []
             for loss in losses:
                 self.joint_optimizer.zero_grad()
                 loss.backward(retain_graph=True)
                 grad = torch.cat([
-                    p.grad.flatten() for p in self.student.parameters()
-                    if p.grad is not None
+                    p.grad.flatten() if p.grad is not None
+                    else torch.zeros(p.numel(), device=p.device)
+                    for p in all_params
                 ])
                 grads_list.append(grad)
 

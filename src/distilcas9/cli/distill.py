@@ -162,12 +162,19 @@ def run_distill(
     student = StudentAgent()
     student.to(device)
 
+    # Enable gradient checkpointing on trunk to reduce memory ~40%
+    if hasattr(student, "trunk"):
+        for block in student.trunk:
+            block.use_checkpoint = True
+
     teacher_struct = _load_teacher(teacher_struct_path, device)
     teacher_seq = _load_teacher(teacher_seq_path, device)
     teacher_if = _load_teacher(teacher_if_path, device)
 
     # --- Select strategy ---
     history: list[dict] = []
+    # Training seq_len: cap at 256 to keep O(L²) pair memory tractable
+    train_seq_len = min(256, cfg.generation.target_length)
 
     if strategy == "progressive":
         logger.info("Running progressive distillation only")
@@ -178,6 +185,7 @@ def run_distill(
             steps_per_stage=cfg.distillation.sid.total_training_steps
             // max(len(cfg.distillation.sid.progressive_steps) - 1, 1),
             lr=cfg.distillation.sid.learning_rate,
+            seq_len=train_seq_len,
             batch_size=cfg.distillation.batch_size,
         )
 
@@ -188,6 +196,7 @@ def run_distill(
         )
         history = distiller.distill(
             total_steps=cfg.distillation.sid.total_training_steps,
+            seq_len=train_seq_len,
             batch_size=cfg.distillation.batch_size,
         )
 
@@ -283,12 +292,18 @@ def run_distill(
         import csv
 
         csv_path = out_dir / "training_history.csv"
-        keys = history[0].keys()
+        # Collect all unique keys across all entries (stages have different metrics)
+        all_keys: list[str] = []
+        seen: set[str] = set()
+        for row in history:
+            for k in row.keys():
+                if k not in seen:
+                    all_keys.append(k)
+                    seen.add(k)
         with open(csv_path, "w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=keys)
+            writer = csv.DictWriter(f, fieldnames=all_keys, extrasaction="ignore")
             writer.writeheader()
             for row in history:
-                # Convert non-serializable values
                 clean = {}
                 for k, v in row.items():
                     if isinstance(v, (list, tuple)):

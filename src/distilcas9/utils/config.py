@@ -74,7 +74,7 @@ class DistillationConfig:
         default_factory=lambda: ["structure", "inverse_folding", "sequence", "joint"]
     )
     checkpoint_every: int = 5000
-    batch_size: int = 16
+    batch_size: int = 4
     device: str = "cuda:0"
 
 

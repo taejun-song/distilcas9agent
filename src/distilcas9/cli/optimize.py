@@ -77,7 +77,9 @@ def run_optimize(
         policy.load_state_dict(state, strict=False)
     policy.to(device)
 
-    ref_policy = copy.deepcopy(policy)
+    ref_policy = StudentAgent()
+    ref_policy.load_state_dict(policy.state_dict())
+    ref_policy.to(device)
     ref_policy.eval()
 
     # --- Initialize oracles ---
