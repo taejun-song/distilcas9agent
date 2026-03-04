@@ -147,9 +147,9 @@
 
 ### Implementation for User Story 5
 
-- [ ] T047 [US5] Implement batch evaluation pipeline: take FASTA input, run all candidates through ESMFold + ProteinMPNN + PAM-activity oracles in parallel, compute composite scores in `src/distilcas9/oracles/composite.py` (extend with `evaluate_batch()`)
-- [ ] T048 [US5] Implement candidate ranking: sort by composite score (50/30/20 weighting), filter candidates meeting all thresholds (pLDDT>80, Hamming>200, cleavage>baseline), output ranked FASTA + scores CSV + summary JSON in `src/distilcas9/oracles/composite.py` (extend with `rank_candidates()`)
-- [ ] T049 [US5] Implement the `evaluate` CLI subcommand: accept FASTA input + reference DB path, run evaluation pipeline, output ranked results in `src/distilcas9/cli/evaluate.py`
+- [X] T047 [US5] Implement batch evaluation pipeline: take FASTA input, run all candidates through ESMFold + ProteinMPNN + PAM-activity oracles in parallel, compute composite scores in `src/distilcas9/oracles/composite.py` (extend with `evaluate_batch()`)
+- [X] T048 [US5] Implement candidate ranking: sort by composite score (50/30/20 weighting), filter candidates meeting all thresholds (pLDDT>80, Hamming>200, cleavage>baseline), output ranked FASTA + scores CSV + summary JSON in `src/distilcas9/oracles/composite.py` (extend with `rank_candidates()`)
+- [X] T049 [US5] Implement the `evaluate` CLI subcommand: accept FASTA input + reference DB path, run evaluation pipeline, output ranked results in `src/distilcas9/cli/evaluate.py`
 
 **Checkpoint**: User Story 5 complete. `distilcas9 evaluate --sequences candidates.fasta` outputs ranked candidates with full scoring breakdown.
 
