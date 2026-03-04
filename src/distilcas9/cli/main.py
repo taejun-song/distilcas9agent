@@ -231,5 +231,61 @@ def grna(
     )
 
 
+@cli.command()
+@click.option("--checkpoint", default=None, help="Student model checkpoint (skip distill)")
+@click.option("--max-iterations", type=int, default=10, help="Maximum pipeline iterations")
+@click.option("--min-passing", type=int, default=1, help="Min passing candidates to stop")
+@click.option("--composite-target", type=float, default=0.5, help="Min composite score")
+@click.option("--rl-steps", type=int, default=10, help="RL optimization steps per iteration")
+@click.option("--batch-size", type=int, default=64, help="Candidates per iteration")
+@click.option("--length", type=int, default=1300, help="Target protein length")
+@click.option("--temperature", type=float, default=0.8, help="Sampling temperature")
+@click.option("--data-dir", default="./data/crispr_atlas", help="CRISPR-Cas Atlas data directory")
+@click.option("--output-dir", default="./output/run", help="Output directory")
+@click.option("--skip-distill", is_flag=True, help="Skip distillation (use random init)")
+@click.option("--grna/--no-grna", default=False, help="Design gRNAs for passing candidates")
+@click.option("--target-genome", default="hg38", help="Target genome for gRNA design")
+@click.option("--target-region", default=None, help="Genomic region (chr:start-end)")
+@click.pass_context
+def run(
+    ctx: click.Context,
+    checkpoint: str | None,
+    max_iterations: int,
+    min_passing: int,
+    composite_target: float,
+    rl_steps: int,
+    batch_size: int,
+    length: int,
+    temperature: float,
+    data_dir: str,
+    output_dir: str,
+    skip_distill: bool,
+    grna: bool,
+    target_genome: str,
+    target_region: str | None,
+) -> None:
+    """Run full autonomous pipeline: distill → generate → evaluate → RL → loop."""
+    from distilcas9.cli.run import run_pipeline
+
+    cfg = _load_config(ctx)
+    cfg.generation.target_length = length
+    cfg.generation.batch_size = batch_size
+    cfg.generation.temperature = temperature
+    cfg.output_dir = output_dir
+    run_pipeline(
+        cfg,
+        checkpoint_path=checkpoint,
+        max_iterations=max_iterations,
+        min_passing=min_passing,
+        composite_target=composite_target,
+        rl_steps_per_iter=rl_steps,
+        data_dir=data_dir,
+        skip_distill=skip_distill,
+        design_grna=grna,
+        target_genome=target_genome,
+        target_region=target_region,
+    )
+
+
 if __name__ == "__main__":
     cli()
