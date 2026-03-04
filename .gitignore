@@ -10,7 +10,7 @@ venv/
 models/
 models_teacher
 output/
-data
+/data
 *.pt
 *.ckpt
 *.bin

@@ -22,6 +22,7 @@ dev = [
     "pytest>=7.4.0",
     "ruff>=0.0.282",
     "black>=23.7.0",
+    "pyright>=1.1.300",
 ]
 all = [
     "distilcas9[dev]",
@@ -44,3 +45,12 @@ target-version = ['py310']
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.pyright]
+include = ["src/distilcas9"]
+pythonVersion = "3.10"
+typeCheckingMode = "basic"
+reportMissingTypeStubs = false
