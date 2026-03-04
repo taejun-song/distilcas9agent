@@ -161,10 +161,10 @@
 
 **Dependencies**: Requires US2 (candidate sequences exist). Reuses gencas9 sgRNA infrastructure.
 
-- [ ] T050 [P] [US2] Migrate and adapt gRNA designer from gencas9 `sgrna/sgrna_designer.py` into `src/distilcas9/grna/designer.py` — protein-conditioned scoring using ESM-2 PI domain embeddings
-- [ ] T051 [P] [US2] Migrate and adapt gRNA scorer from gencas9 `sgrna/` (on-target, off-target, compatibility) into `src/distilcas9/grna/scorer.py`
-- [ ] T052 [P] [US2] Migrate Cas9-gRNA compatibility checker from gencas9 `sgrna/compatibility.py` into `src/distilcas9/grna/compatibility.py`
-- [ ] T053 [US2] Implement the `grna` CLI subcommand: accept Cas9 FASTA + target genome + region, run co-design pipeline, output gRNA designs CSV + full gRNA FASTA in `src/distilcas9/cli/grna.py`
+- [X] T050 [P] [US2] Migrate and adapt gRNA designer from gencas9 `sgrna/sgrna_designer.py` into `src/distilcas9/grna/designer.py` — protein-conditioned scoring using ESM-2 PI domain embeddings
+- [X] T051 [P] [US2] Migrate and adapt gRNA scorer from gencas9 `sgrna/` (on-target, off-target, compatibility) into `src/distilcas9/grna/scorer.py`
+- [X] T052 [P] [US2] Migrate Cas9-gRNA compatibility checker from gencas9 `sgrna/compatibility.py` into `src/distilcas9/grna/compatibility.py`
+- [X] T053 [US2] Implement the `grna` CLI subcommand: accept Cas9 FASTA + target genome + region, run co-design pipeline, output gRNA designs CSV + full gRNA FASTA in `src/distilcas9/cli/grna.py`
 
 **Checkpoint**: Guide RNA co-design functional. `distilcas9 grna` produces scored gRNA designs for any Cas9 candidate.
 
