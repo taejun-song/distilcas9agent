@@ -202,6 +202,7 @@ class PipelineConfig:
     seed: int = 42
     mixed_precision: bool = True
     gradient_checkpointing: bool = False
+    resume_checkpoint: Optional[str] = None
 
     def save(self, path: str | Path) -> None:
         """Serialize config to JSON."""

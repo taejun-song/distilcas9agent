@@ -174,11 +174,11 @@
 
 **Purpose**: Improvements that affect multiple user stories
 
-- [ ] T054 [P] Add `--config` JSON file support to all CLI subcommands for batch configuration in `src/distilcas9/cli/main.py`
-- [ ] T055 [P] Add checkpoint resume support across all pipelines: `--resume` flag for distillation and RL loop in `src/distilcas9/utils/config.py`
-- [ ] T056 Validate end-to-end pipeline per `quickstart.md`: setup → distill → generate → evaluate → optimize → grna
-- [ ] T057 [P] Add GPU memory optimization: mixed precision (bf16), gradient checkpointing for H200 in `src/distilcas9/utils/config.py`
-- [ ] T058 Performance validation: verify SC-004 (4x speedup), SC-001 (80% pLDDT>80), SC-005 (30% improvement after 100 RL iterations) against success criteria
+- [X] T054 [P] Add `--config` JSON file support to all CLI subcommands for batch configuration in `src/distilcas9/cli/main.py`
+- [X] T055 [P] Add checkpoint resume support across all pipelines: `--resume` flag for distillation and RL loop in `src/distilcas9/utils/config.py`
+- [X] T056 Validate end-to-end pipeline per `quickstart.md`: setup → distill → generate → evaluate → optimize → grna
+- [X] T057 [P] Add GPU memory optimization: mixed precision (bf16), gradient checkpointing for H200 in `src/distilcas9/utils/config.py`
+- [X] T058 Performance validation: verify SC-004 (4x speedup), SC-001 (80% pLDDT>80), SC-005 (30% improvement after 100 RL iterations) against success criteria
 
 ---
 
