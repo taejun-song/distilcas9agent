@@ -70,8 +70,9 @@ class DistillationConfig:
     logit_kl: LogitKLConfig = field(default_factory=LogitKLConfig)
     grad_norm: bool = True
     pcgrad_threshold: float = -0.3
+    plddt_loss_weight: float = 0.5
     staged_order: list[str] = field(
-        default_factory=lambda: ["structure", "inverse_folding", "sequence", "joint"]
+        default_factory=lambda: ["structure", "af3_structure", "inverse_folding", "sequence", "joint"]
     )
     checkpoint_every: int = 5000
     batch_size: int = 4
@@ -158,6 +159,9 @@ class RLConfig:
     batch_size: int = 256
     device: str = "cuda:0"
     seed: int = 42
+    use_proxy_oracle: bool = False
+    proxy_validation_every: int = 10
+    proxy_drift_threshold: float = 15.0
 
     def get_temperature(self, step: int, total_steps: int) -> float:
         """Cosine annealing temperature schedule."""

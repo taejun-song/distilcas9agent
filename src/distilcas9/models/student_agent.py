@@ -339,10 +339,16 @@ class StudentAgent(nn.Module):
         from distilcas9.models.structure_head import StructureHead
         from distilcas9.models.sequence_head import SequenceHead
         from distilcas9.models.inverse_folding_head import InverseFoldingHead
+        from distilcas9.models.plddt_head import PLDDTHead
 
         self.structure_head = StructureHead(dim=dim)
         self.sequence_head = SequenceHead(dim=dim)
         self.inverse_folding_head = InverseFoldingHead(dim=dim)
+        self.plddt_head = PLDDTHead(dim=dim)
+
+        # Separate pLDDT task token (task_id=3) — kept outside task_tokens
+        # Embedding(3,dim) for backward compatibility with existing checkpoints
+        self.plddt_task_token = nn.Parameter(torch.zeros(1, dim))
 
     def _init_frames(self, batch_size: int, seq_len: int, device: torch.device) -> torch.Tensor:
         """Initialize identity SE(3) frames for each residue."""
@@ -362,7 +368,10 @@ class StudentAgent(nn.Module):
 
         # Single embedding + task token
         h = self.single_embed(tokens, noise_level)
-        task_emb = self.task_tokens(torch.tensor(task_id, device=tokens.device))
+        if task_id == 3:
+            task_emb = self.plddt_task_token.squeeze(0)  # (dim,)
+        else:
+            task_emb = self.task_tokens(torch.tensor(task_id, device=tokens.device))
         h = h + task_emb.unsqueeze(0).unsqueeze(0)
 
         # Pair embedding
@@ -466,6 +475,28 @@ class StudentAgent(nn.Module):
             )
             sequences.append(seq)
         return sequences
+
+    def predict_plddt(
+        self,
+        tokens: torch.Tensor,
+        ca_coords: Optional[torch.Tensor] = None,
+        noise_level: float = 0.0,
+    ) -> torch.Tensor:
+        """Predict per-residue pLDDT scores.
+
+        Args:
+            tokens: (B, L) amino acid token indices.
+            ca_coords: optional (B, L, 3) CA atom positions for pair embedding.
+            noise_level: trunk noise conditioning level.
+
+        Returns:
+            (B, L) predicted pLDDT in [0, 100].
+        """
+        B = tokens.shape[0]
+        device = tokens.device
+        noise = torch.full((B, 1), noise_level, device=device)
+        h, _, _ = self.encode(tokens, noise, ca_coords=ca_coords, task_id=3)
+        return self.plddt_head(h)
 
     def forward(
         self,

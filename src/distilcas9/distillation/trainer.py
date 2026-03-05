@@ -240,6 +240,11 @@ class MultiTaskDistillationTrainer:
             self.student.parameters(), lr=self.cfg.logit_kl.learning_rate,
         )
 
+        # AF3 structure optimizer
+        self.af3_optimizer = torch.optim.AdamW(
+            self.student.parameters(), lr=self.cfg.sid.learning_rate,
+        )
+
         self.history: list[dict] = []
 
     def _get_shared_params(self) -> list[nn.Parameter]:
@@ -340,6 +345,72 @@ class MultiTaskDistillationTrainer:
             "weights": weights,
         }
 
+    def _af3_structure_step(
+        self,
+        tokens: torch.Tensor,
+        target_coords: torch.Tensor,
+        target_plddt: torch.Tensor,
+        mask: torch.Tensor,
+    ) -> dict:
+        """One AF3 structure distillation step.
+
+        Trains on real AF3 Cas9 backbone predictions:
+          - Structure MSE loss against AF3 backbone coordinates
+          - Structural regularization (bond lengths)
+          - pLDDT prediction loss against AF3 per-residue pLDDT
+
+        Args:
+            tokens: (B, L) amino acid token indices.
+            target_coords: (B, L, 4, 3) AF3 backbone coordinates.
+            target_plddt: (B, L) AF3 per-residue pLDDT.
+            mask: (B, L) bool mask for valid residues.
+        """
+        self.student.train()
+        B, L = tokens.shape
+
+        # Encode with structure task
+        noise_level = torch.zeros(B, 1, device=tokens.device)
+        ca_coords = target_coords[:, :, 1, :]  # CA for pair embedding
+        h, z, frames = self.student.encode(
+            tokens, noise_level, ca_coords=ca_coords, task_id=0, mask=mask,
+        )
+
+        # Structure loss: MSE on backbone coords
+        pred_coords = self.student.structure_head(h, frames)  # (B, L, 4, 3)
+        mask_4 = mask.unsqueeze(-1).unsqueeze(-1).expand_as(pred_coords)
+        struct_loss = F.mse_loss(
+            pred_coords[mask_4], target_coords[mask_4],
+        )
+
+        # Structural regularization (bond length constraints)
+        struct_reg = self.sid._structural_regularization(pred_coords)
+
+        # pLDDT prediction loss
+        h_plddt, _, _ = self.student.encode(
+            tokens, noise_level, ca_coords=ca_coords, task_id=3, mask=mask,
+        )
+        pred_plddt = self.student.plddt_head(h_plddt)  # (B, L)
+        mask_1d = mask.float()
+        plddt_loss = F.mse_loss(
+            pred_plddt * mask_1d, target_plddt * mask_1d,
+        )
+
+        # Combined loss
+        plddt_weight = self.cfg.plddt_loss_weight
+        total_loss = struct_loss + 0.1 * struct_reg + plddt_weight * plddt_loss
+
+        self.af3_optimizer.zero_grad()
+        total_loss.backward()
+        torch.nn.utils.clip_grad_norm_(self.student.parameters(), 1.0)
+        self.af3_optimizer.step()
+
+        return {
+            "total_loss": total_loss.item(),
+            "struct_mse": struct_loss.item(),
+            "struct_reg": struct_reg.item(),
+            "plddt_loss": plddt_loss.item(),
+        }
+
     def train_staged(
         self,
         steps_per_stage: int = 5000,
@@ -400,6 +471,37 @@ class MultiTaskDistillationTrainer:
                 for h in sid_hist:
                     h["stage"] = "sid"
                 self.history.extend(sid_hist)
+
+            elif stage_name == "af3_structure":
+                from distilcas9.cli.distill import _make_af3_data_iterator
+
+                af3_iter = _make_af3_data_iterator(
+                    data_dir, batch_size, seq_len, str(self.device),
+                )
+                logger.info("AF3 structure distillation (%d steps)...", steps_per_stage)
+                for step in range(steps_per_stage):
+                    tokens, target_coords, target_plddt, mask = next(af3_iter)
+                    metrics = self._af3_structure_step(
+                        tokens, target_coords, target_plddt, mask,
+                    )
+                    metrics["stage"] = "af3_structure"
+                    metrics["step"] = step
+                    self.history.append(metrics)
+
+                    if (step + 1) % log_every == 0:
+                        logger.info(
+                            "AF3 step %d/%d: total=%.5f struct_mse=%.5f "
+                            "struct_reg=%.5f plddt=%.5f",
+                            step + 1, steps_per_stage,
+                            metrics["total_loss"],
+                            metrics["struct_mse"],
+                            metrics["struct_reg"],
+                            metrics["plddt_loss"],
+                        )
+
+                    if ckpt_dir and (step + 1) % self.cfg.checkpoint_every == 0:
+                        path = ckpt_dir / f"student_af3_{step + 1:06d}.pt"
+                        torch.save(self.student.state_dict(), path)
 
             elif stage_name == "inverse_folding":
                 if_data = _make_data_iterator(

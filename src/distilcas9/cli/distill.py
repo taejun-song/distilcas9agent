@@ -16,6 +16,7 @@ from typing import Iterator
 
 import torch
 
+from distilcas9.data.af3_dataset import AF3Dataset
 from distilcas9.data.formats import write_json
 from distilcas9.data.loaders import CRISPRAtlasDataset
 from distilcas9.distillation.progressive import ProgressiveDistiller
@@ -80,6 +81,91 @@ def _make_data_iterator(
             yield (tokens, coords, None)
         else:
             yield (tokens, None, None)
+
+
+def _make_af3_data_iterator(
+    data_dir: str | None,
+    batch_size: int,
+    seq_len: int,
+    device: str,
+) -> Iterator:
+    """Create a data iterator from AF3 structure predictions.
+
+    Yields ``(tokens, target_coords, target_plddt, mask)`` tuples.
+    AF3 sequences (~620 residues) are randomly cropped to ``seq_len``.
+    Falls back to synthetic data if no AF3 data is found.
+    """
+    import numpy as np
+
+    dataset: AF3Dataset | None = None
+    if data_dir and Path(data_dir).exists():
+        try:
+            dataset = AF3Dataset(data_dir)
+            if len(dataset) > 0:
+                logger.info(
+                    "Using %d AF3 entries for structure distillation", len(dataset),
+                )
+            else:
+                dataset = None
+        except Exception as e:
+            logger.warning("Could not load AF3 data from %s: %s", data_dir, e)
+
+    dev = torch.device(device)
+    idx = 0
+
+    while True:
+        batch_tokens = []
+        batch_coords = []
+        batch_plddt = []
+        batch_mask = []
+
+        for _ in range(batch_size):
+            if dataset and len(dataset) > 0:
+                rec = dataset[idx % len(dataset)]
+                idx += 1
+                seq = rec.sequence
+                coords = rec.backbone_coords  # (L_full, 4, 3)
+                plddt = rec.per_residue_plddt  # (L_full,)
+                L_full = coords.shape[0]
+
+                # Random window crop
+                if L_full > seq_len:
+                    start = np.random.randint(0, L_full - seq_len)
+                    coords = coords[start : start + seq_len]
+                    plddt = plddt[start : start + seq_len]
+                    seq = seq[start : start + seq_len] if len(seq) >= start + seq_len else seq
+                    L_crop = seq_len
+                else:
+                    L_crop = L_full
+
+                # Tokenize
+                toks = [AA_VOCAB.index(c) if c in AA_VOCAB else 20 for c in seq[:L_crop]]
+                # Pad if needed
+                pad_len = seq_len - L_crop
+                if pad_len > 0:
+                    toks.extend([21] * pad_len)
+                    coords = np.pad(coords, ((0, pad_len), (0, 0), (0, 0)))
+                    plddt = np.pad(plddt, (0, pad_len))
+
+                mask = [True] * L_crop + [False] * pad_len
+            else:
+                # Synthetic fallback
+                toks = np.random.randint(0, 20, size=seq_len).tolist()
+                coords = np.random.randn(seq_len, 4, 3).astype(np.float32)
+                plddt = np.random.uniform(40, 95, size=seq_len).astype(np.float32)
+                mask = [True] * seq_len
+
+            batch_tokens.append(toks[:seq_len])
+            batch_coords.append(coords[:seq_len])
+            batch_plddt.append(plddt[:seq_len])
+            batch_mask.append(mask[:seq_len])
+
+        yield (
+            torch.tensor(batch_tokens, dtype=torch.long, device=dev),
+            torch.tensor(np.stack(batch_coords), dtype=torch.float32, device=dev),
+            torch.tensor(np.stack(batch_plddt), dtype=torch.float32, device=dev),
+            torch.tensor(batch_mask, dtype=torch.bool, device=dev),
+        )
 
 
 def _load_teacher(path: str | None, device: str) -> torch.nn.Module | None:

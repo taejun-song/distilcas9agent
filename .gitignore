@@ -20,4 +20,5 @@ venv/
 *.tmp
 *.swp
 *.log
+.env*
 .ruff_cache/

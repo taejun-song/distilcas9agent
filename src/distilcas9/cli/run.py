@@ -158,7 +158,44 @@ def _rl_improve(
         bb_tensor = torch.tensor(np.stack(backbones), dtype=torch.float32, device=device)
         return model.generate_sequences(bb_tensor, temperature=temp)
 
+    # Track proxy oracle state across iterations
+    proxy_iter_count = [0]
+    proxy_fallback = [False]
+
     def score_fn(sequences: list[str]) -> list[float]:
+        use_proxy = cfg.rl.use_proxy_oracle and not proxy_fallback[0]
+        proxy_iter_count[0] += 1
+
+        if use_proxy:
+            # Fast proxy scoring via pLDDT head (~0.1s vs ~30s)
+            toks = tokenize_fn(sequences).to(device)
+            with torch.no_grad():
+                pred_plddt = model.predict_plddt(toks)  # (B, L)
+            mean_plddt = pred_plddt.mean(dim=-1)  # (B,)
+
+            # Periodically validate against real oracle
+            if proxy_iter_count[0] % cfg.rl.proxy_validation_every == 0:
+                val_size = min(4, len(sequences))
+                val_results = scorer.score_batch(sequences[:val_size])
+                real_plddts = [r.plddt for r in val_results]
+                proxy_plddts = mean_plddt[:val_size].cpu().tolist()
+                drift = sum(
+                    abs(r - p) for r, p in zip(real_plddts, proxy_plddts)
+                ) / val_size
+                if drift > cfg.rl.proxy_drift_threshold:
+                    logger.warning(
+                        "Proxy drift %.1f > threshold %.1f — falling back to ESMFold",
+                        drift, cfg.rl.proxy_drift_threshold,
+                    )
+                    proxy_fallback[0] = True
+                    results = scorer.score_batch(sequences)
+                    return [r.composite_score for r in results]
+                else:
+                    logger.debug("Proxy validation OK: drift=%.1f", drift)
+
+            # Normalize pLDDT to [0, 1] range as proxy composite score
+            return (mean_plddt / 100.0).cpu().tolist()
+
         results = scorer.score_batch(sequences)
         return [r.composite_score for r in results]
 

@@ -91,6 +91,100 @@ def read_pdb_backbone(path: str | Path) -> np.ndarray:
     return coords
 
 
+def read_mmcif_backbone(path: str | Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read backbone atoms (N, CA, C, O) and per-residue pLDDT from an mmCIF file.
+
+    Parses ``_atom_site`` loop lines, extracts N/CA/C/O coords grouped by
+    ``label_seq_id``, and computes per-residue pLDDT as the mean B-factor
+    (``B_iso_or_equiv``) of all atoms in that residue.
+
+    Returns:
+        coords: ndarray of shape (L, 4, 3) — backbone atom positions.
+        plddt: ndarray of shape (L,) — per-residue pLDDT scores.
+    """
+    # Column indices in the _atom_site loop (standard AF3 mmCIF order)
+    # We parse the header to find column positions dynamically.
+    col_map: dict[str, int] = {}
+    in_atom_site = False
+    col_idx = 0
+    atom_lines: list[list[str]] = []
+
+    with open(path) as f:
+        for line in f:
+            stripped = line.strip()
+            if stripped.startswith("_atom_site."):
+                in_atom_site = True
+                field = stripped.split(".")[1].split()[0]
+                col_map[field] = col_idx
+                col_idx += 1
+                continue
+            if in_atom_site:
+                if stripped.startswith("_") or stripped.startswith("#") or stripped == "":
+                    if atom_lines:
+                        break
+                    in_atom_site = False
+                    continue
+                if stripped.startswith("loop_"):
+                    if atom_lines:
+                        break
+                    continue
+                atom_lines.append(stripped.split())
+
+    # Required columns
+    needed = {"label_atom_id", "label_seq_id", "Cartn_x", "Cartn_y", "Cartn_z", "B_iso_or_equiv"}
+    if not needed.issubset(col_map.keys()):
+        raise ValueError(
+            f"mmCIF missing required _atom_site columns: {needed - col_map.keys()}"
+        )
+
+    i_atom = col_map["label_atom_id"]
+    i_seq = col_map["label_seq_id"]
+    i_x = col_map["Cartn_x"]
+    i_y = col_map["Cartn_y"]
+    i_z = col_map["Cartn_z"]
+    i_b = col_map["B_iso_or_equiv"]
+
+    # Collect backbone atoms and all B-factors per residue
+    residues: dict[int, dict[str, list[float]]] = {}
+    bfactors: dict[int, list[float]] = {}
+
+    for fields in atom_lines:
+        if len(fields) <= max(i_atom, i_seq, i_x, i_y, i_z, i_b):
+            continue
+        atom_name = fields[i_atom].strip('"')
+        try:
+            res_seq = int(fields[i_seq])
+        except ValueError:
+            continue
+        x = float(fields[i_x])
+        y = float(fields[i_y])
+        z = float(fields[i_z])
+        b = float(fields[i_b])
+
+        if res_seq not in bfactors:
+            bfactors[res_seq] = []
+        bfactors[res_seq].append(b)
+
+        if atom_name not in _ATOM_NAMES:
+            continue
+        if res_seq not in residues:
+            residues[res_seq] = {}
+        residues[res_seq][atom_name] = [x, y, z]
+
+    sorted_keys = sorted(residues.keys())
+    coords = np.zeros((len(sorted_keys), 4, 3), dtype=np.float32)
+    plddt = np.zeros(len(sorted_keys), dtype=np.float32)
+
+    for i, rk in enumerate(sorted_keys):
+        for j, aname in enumerate(_ATOM_NAMES):
+            if aname in residues[rk]:
+                coords[i, j] = residues[rk][aname]
+        if rk in bfactors and bfactors[rk]:
+            plddt[i] = sum(bfactors[rk]) / len(bfactors[rk])
+
+    return coords, plddt
+
+
 def write_pdb_backbone(
     coords: np.ndarray,
     path: str | Path,
